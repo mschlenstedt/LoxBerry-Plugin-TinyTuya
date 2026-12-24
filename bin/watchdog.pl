@@ -5,6 +5,7 @@ use LoxBerry::IO;
 use LoxBerry::Log;
 use LoxBerry::JSON;
 use Getopt::Long;
+use HTTP::Tiny;
 #use warnings;
 use strict;
 #use Data::Dumper;
@@ -117,11 +118,9 @@ sub start
 	execute( "chmod 0600 $lbpconfigdir/mqtt.json" );
 
 	# Configure Server Port
-	my $cfgfilett = $lbpconfigdir . "/tinytuya.json";
-	my $jsonobjtt = LoxBerry::JSON->new();
-	my $cfgtt = $jsonobjtt->open(filename => $cfgfilett);
-	system ("sed -i 's/^APIPORT =.*\$/APIPORT = " . $cfgtt->{serverPort} . "/g' $lbpdatadir/server/server.py > /dev/null 2>&1");
-	system ("sed -i 's/^APIPORT =.*\$/APIPORT = " . $cfgtt->{serverPort} . "/g' $lbpdatadir/server/mqtt/mqtt_gateway.py > /dev/null 2>&1");
+	my $port = serverport();
+	system ("sed -i 's/^APIPORT =.*\$/APIPORT = " . $port . "/g' $lbpdatadir/server/server.py > /dev/null 2>&1");
+	system ("sed -i 's/^APIPORT =.*\$/APIPORT = " . $port . "/g' $lbpdatadir/server/mqtt/mqtt_gateway.py > /dev/null 2>&1");
 	#system ("sed -i 's#:[[:digit:]]\\+/#:" . $cfgtt->{serverPort} . "/#g' $lbpdatadir/server/web/*.html > /dev/null 2>&1");
 
 	# Logging for Bridge
@@ -146,11 +145,17 @@ sub start
 	$logthree->LOGSTART("Webserver started.");
 	$logthree->INF("Webserver will be started.");
 	my $webserverlogfile = $logthree->filename();
-	system ("pkill -f $lbpdatadir/server/mqtt/mqtt_gateway.py");
-	system ("pkill -f $lbpdatadir/server/server.py");
-	sleep 2;
+	killprocesses();
 	system ("cd $lbpdatadir/server && python3 $lbpdatadir/server/server.py $loglevel >> $webserverlogfile 2>&1 &");
-	sleep 2;
+
+	# The gateway sets the topic "running" to 1 as soon as it is connected to the
+	# broker, even if the webserver is dead. So only start it if the webserver
+	# answers. Otherwise "running" stays at 0 (last will of the stopped gateway).
+	if (!waitforserver(30)) {
+		LOGERR "Webserver does not answer on port $port. Bridge will not be started. Check the Webserver logfile.";
+		return(1);
+	}
+
 	system ("cd $lbpdatadir/server/mqtt && python3 $lbpdatadir/server/mqtt/mqtt_gateway.py $loglevel >> $bridgelogfile 2>&1 &");
 
 	LOGOK "Done.";
@@ -164,8 +169,7 @@ sub stop
 
 	LOGINF "STOP called...";
 	LOGINF "Stopping Bridge...";
-	system ("pkill -f $lbpdatadir/server/mqtt/mqtt_gateway.py");
-	system ("pkill -f $lbpdatadir/server/server.py");
+	killprocesses();
 
 	my $response = LoxBerry::System::write_file("$lbpconfigdir/bridge_stopped.cfg", "1");
 
@@ -204,8 +208,11 @@ sub check
 
 	my ($exitcode, $output)  = execute ("pgrep -f $lbpdatadir/server/mqtt/mqtt_gateway.py");
 	my ($exitcodeweb, $outputweb)  = execute ("pgrep -f $lbpdatadir/server/server.py");
-	if ($exitcode != 0 || $exitcodeweb != 0) {
+	# The process of the webserver can be alive while its API does not answer anymore
+	my $answers = $exitcodeweb == 0 && (serveranswers() || serveranswers());
+	if ($exitcode != 0 || $exitcodeweb != 0 || !$answers) {
 		LOGWARN "Bridge (exitcode $exitcode) and/or Webserver (exitcode $exitcodeweb) seems to be dead";
+		LOGWARN "Webserver process is running, but does not answer." if ($exitcodeweb == 0 && !$answers);
 		my $fails = LoxBerry::System::read_file("/dev/shm/tinytuya-watchdog-fails.dat");
 		chomp ($fails);
 		$fails++;
@@ -221,6 +228,69 @@ sub check
 	}
 
 	return(0);
+
+}
+
+##
+## Port of the Webserver
+##
+sub serverport
+{
+
+	my $jsonobj = LoxBerry::JSON->new();
+	my $cfg = $jsonobj->open(filename => "$lbpconfigdir/tinytuya.json", readonly => 1);
+	return ($cfg->{serverPort} || 8888);
+
+}
+
+##
+## Check if the API of the Webserver answers
+##
+sub serveranswers
+{
+
+	my $http = HTTP::Tiny->new(timeout => 10, no_proxy => "127.0.0.1");
+	my $response = $http->get("http://127.0.0.1:" . serverport() . "/numdevices");
+	return ($response->{success});
+
+}
+
+##
+## Wait until the API of the Webserver answers
+##
+sub waitforserver
+{
+
+	my ($seconds) = @_;
+	my $end = time() + $seconds;
+	while (time() < $end) {
+		return (1) if serveranswers();
+		sleep 1;
+	}
+	return (0);
+
+}
+
+##
+## Stop Bridge and Webserver and wait until they are gone. Otherwise the port
+## is still in use when the new Webserver starts.
+##
+sub killprocesses
+{
+
+	my @scripts = ("$lbpdatadir/server/mqtt/mqtt_gateway.py", "$lbpdatadir/server/server.py");
+	system ("pkill -f $_") foreach (@scripts);
+	foreach my $script (@scripts) {
+		for (1..10) {
+			last if (!`pgrep -f $script`);
+			sleep 1;
+		}
+		if (`pgrep -f $script`) {
+			LOGWARN "$script does not stop. Killing it.";
+			system ("pkill -9 -f $script");
+			sleep 1;
+		}
+	}
 
 }
 
