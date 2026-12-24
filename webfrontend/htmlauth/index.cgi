@@ -101,6 +101,28 @@ if( $q->{ajax} ) {
 		exit();
 	}
 
+	# List of devices, without keys and credentials
+	if( $q->{ajax} eq "getdevices" ) {
+		LOGINF "P$$ getdevices: getdevices was called.";
+		print JSON->new->canonical(1)->ascii(1)->encode(&getdevices());
+		exit();
+	}
+
+	# Current values of the devices
+	if( $q->{ajax} eq "getstatus" ) {
+		LOGINF "P$$ getstatus: getstatus was called.";
+		print JSON->new->canonical(1)->ascii(1)->encode(&getstatus($q->{id}));
+		exit();
+	}
+
+	# Set a value of a device
+	if( $q->{ajax} eq "setdevice" ) {
+		LOGINF "P$$ setdevice: setdevice was called.";
+		$response{error} = &setdevice($q->{id}, $q->{dp}, $q->{value});
+		print JSON->new->canonical(1)->ascii(1)->encode(\%response);
+		exit();
+	}
+
 	# All other requests need to send the SecPIN
 	if($ENV{REQUEST_METHOD}) {
 		LOGINF "P$$ Remote request - checking SecurePIN";
@@ -127,7 +149,12 @@ if( $q->{ajax} ) {
 	# Save TinyTuya Settings
 	if( $q->{ajax} eq "savetinytuya" ) {
 		LOGINF "P$$ savetinytuya: savetinytuya was called.";
+		my $start = time;
 		$response{error} = &savetinytuya();
+		# The wizard writes the list of devices only if the cloud has answered
+		my $devices = &read_json("$lbpconfigdir/devices.json");
+		$response{devices} = ref($devices) eq "ARRAY" ? scalar(@$devices) : 0;
+		$response{cloud} = $response{devices} && (stat("$lbpconfigdir/devices.json"))[9] >= $start ? 1 : 0;
 		print JSON->new->canonical(1)->encode(\%response);
 	}
 
@@ -236,22 +263,19 @@ if( $q->{ajax} ) {
 	#);
 	#LOGSTART "TinyTuya WebIf";
 	
+	# Default is the list of devices. MQTT and Update are part of the settings.
+	my %templates = ( devices => "devices.html", tinytuya => "settings.html", mqtt => "settings.html", update => "settings.html", log => "log.html" );
+	$q->{form} = "devices" if ( !$q->{form} || !$templates{$q->{form}} );
+
 	# Init Template
 	$template = HTML::Template->new(
-	    filename => "$lbptemplatedir/settings.html",
+	    filename => "$lbptemplatedir/$templates{$q->{form}}",
 	    global_vars => 1,
 	    loop_context_vars => 1,
 	    die_on_bad_params => 0,
 	);
 	%L = LoxBerry::System::readlanguage($template, "language.ini");
-	
-	# Default is LabCom form
-	$q->{form} = "tinytuya" if !$q->{form};
-
-	if ($q->{form} eq "tinytuya") { &form_tinytuya() }
-	elsif ($q->{form} eq "mqtt") { &form_mqtt() }
-	elsif ($q->{form} eq "update") { &form_update() }
-	elsif ($q->{form} eq "log") { &form_log() }
+	$template->param("LOGLIST", LoxBerry::Web::loglist_html()) if ( $q->{form} eq "log" );
 
 	# Print the form
 	&form_print();
@@ -261,80 +285,26 @@ exit;
 
 
 ##########################################################################
-# Form: LANDROID
-##########################################################################
-
-sub form_tinytuya
-{
-	$template->param("FORM_TINYTUYA", 1);
-	return();
-}
-
-
-##########################################################################
-# Form: MQTT
-##########################################################################
-
-sub form_mqtt
-{
-	$template->param("FORM_MQTT", 1);
-	return();
-}
-
-
-##########################################################################
-# Form: Update
-##########################################################################
-
-sub form_update
-{
-	$template->param("FORM_UPDATE", 1);
-	return();
-}
-
-
-##########################################################################
-# Form: Log
-##########################################################################
-
-sub form_log
-{
-	$template->param("FORM_LOG", 1);
-	$template->param("LOGLIST", LoxBerry::Web::loglist_html());
-	return();
-}
-
-##########################################################################
 # Print Form
 ##########################################################################
 
 sub form_print
 {
 
-	# Load Config
-	my $jsonobj = LoxBerry::JSON->new();
-	my $cfg = $jsonobj->open(filename => $TTCFGFILE);
-	$cfg->{'serverPort'} = '8888' if !$cfg->{'serverPort'};
-	
 	# Navbar
 	our %navbar;
 
-	$navbar{10}{Name} = "$L{'COMMON.LABEL_TINYTUYA'}";
-	$navbar{10}{URL} = 'index.cgi?form=tinytuya';
-	$navbar{10}{active} = 1 if $q->{form} eq "tinytuya";
+	$navbar{10}{Name} = "$L{'COMMON.LABEL_DEVICES'}";
+	$navbar{10}{URL} = 'index.cgi?form=devices';
+	$navbar{10}{active} = 1 if $q->{form} eq "devices";
 	
-	$navbar{30}{Name} = "$L{'COMMON.LABEL_MQTT'}";
-	$navbar{30}{URL} = 'index.cgi?form=mqtt';
-	$navbar{30}{active} = 1 if $q->{form} eq "mqtt";
+	$navbar{30}{Name} = "$L{'COMMON.LABEL_SETTINGS'}";
+	$navbar{30}{URL} = 'index.cgi?form=tinytuya';
+	$navbar{30}{active} = 1 if $q->{form} =~ /^(tinytuya|mqtt|update)$/;
 
 	$navbar{40}{Name} = "$L{'COMMON.LABEL_TINYTUYAWEBUI'}";
-	$navbar{40}{URL} = "http://$ENV{SERVER_NAME}:" . $cfg->{'serverPort'};
+	$navbar{40}{URL} = "http://$ENV{SERVER_NAME}:" . &serverport();
 	$navbar{40}{target} = "_blank";
-	$navbar{40}{active} = 1 if $q->{form} eq "tinytuyawebui";
-
-	$navbar{50}{Name} = "$L{'COMMON.LABEL_UPDATE'}";
-	$navbar{50}{URL} = 'index.cgi?form=update';
-	$navbar{50}{active} = 1 if $q->{form} eq "update";
 
 	$navbar{99}{Name} = "$L{'COMMON.LABEL_LOG'}";
 	$navbar{99}{URL} = 'index.cgi?form=log';
@@ -342,11 +312,29 @@ sub form_print
 	
 	# Template
 	LoxBerry::Web::lbheader($L{'COMMON.LABEL_PLUGINTITLE'} . " V$version", "https://wiki.loxberry.de/plugins/tinytuya/start", "");
+	print '<link rel="stylesheet" href="tinytuya.css?v=' . (stat("$lbphtmlauthdir/tinytuya.css"))[9] . '">' . "\n";
 	print $template->output();
+	print &phrases();
+	print '<script src="tinytuya.js?v=' . (stat("$lbphtmlauthdir/tinytuya.js"))[9] . '"></script>' . "\n";
 	LoxBerry::Web::lbfooter();
 	
 	exit;
 
+}
+
+
+# Phrases for the script are those of the sections JS and DP
+sub phrases
+{
+	my $html = '<div id="tt-phrases" hidden>';
+	foreach my $key ( sort grep { /^(JS|DP)\./ } keys %L ) {
+		my $text = $L{$key};
+		$text =~ s/&/&amp;/g;
+		$text =~ s/</&lt;/g;
+		$text =~ s/>/&gt;/g;
+		$html .= "<span data-key=\"$key\">$text</span>";
+	}
+	return ("$html</div>\n");
 }
 
 
@@ -365,15 +353,158 @@ sub ajax_header
 
 sub checksecpin
 {
-	my $error;
-	if ( LoxBerry::System::check_securepin($q->{secpin}) ) {
+	# 1 = wrong, 2 = file cannot be opened, 3 = locked
+	my $error = LoxBerry::System::check_securepin($q->{secpin});
+	if ( $error ) {
 		LOGINF "P$$ checksecpin: The entered securepin is wrong.";
-		$error = 1;
 	} else {
 		LOGINF "P$$ checksecpin: You have entered the correct securepin. Continuing.";
 		$error = 0;
 	}
 	return ($error);
+}
+
+sub read_json
+{
+	my ($file) = @_;
+	my $content = -e $file ? LoxBerry::System::read_file($file) : "";
+	my $data = eval { JSON->new->utf8->decode($content) };
+	return ($data);
+}
+
+sub serverport
+{
+	my $cfg = &read_json($TTCFGFILE);
+	my $port = ref($cfg) eq "HASH" ? $cfg->{'serverPort'} : "";
+	return ( ($port // "") =~ /^(\d+)$/ ? $1 : 8888 );
+}
+
+# Ask the TinyTuya server for several paths at the same time, as devices may
+# take seconds to answer. Returns the decoded answers, without those that failed.
+sub ask_server
+{
+	require IO::Socket::INET;
+	require IO::Select;
+	my ($timeout, @paths) = @_;
+	my $port = &serverport();
+	my $end = time + $timeout;
+	my $select = IO::Select->new();
+	my (%answers, %open);
+
+	while ( (@paths || %open) && time < $end ) {
+		while ( @paths && keys %open < 10 ) {
+			my $path = shift (@paths);
+			my $socket = IO::Socket::INET->new( PeerAddr => "127.0.0.1", PeerPort => $port, Timeout => 3 );
+			# Server is not running
+			return (\%answers) if ( !$socket );
+			print $socket "GET $path HTTP/1.0\r\n\r\n";
+			$socket->flush();
+			$select->add($socket);
+			$open{$socket} = { path => $path, data => "" };
+		}
+		foreach my $socket ( $select->can_read(1) ) {
+			my $request = $open{$socket};
+			next if ( sysread($socket, $request->{data}, 65536, length($request->{data})) );
+			$select->remove($socket);
+			delete $open{$socket};
+			close ($socket);
+			my (undef, $body) = split (/\r?\n\r?\n/, $request->{data}, 2);
+			my $answer = eval { JSON->new->utf8->decode($body // "") };
+			$answers{$request->{path}} = $answer if ( defined $answer );
+		}
+	}
+	return (\%answers);
+}
+
+# Everything the web page shows of the devices. The keys stay here.
+sub getdevices
+{
+	my %response = ( devices => [] );
+	my $answers = &ask_server(5, "/devices");
+	my $found = $answers->{"/devices"};
+	my $registered = &read_json("$lbpconfigdir/devices.json");
+	my $cfg = &read_json($TTCFGFILE);
+	my $mqtt = &read_json($CFGFILE);
+	my %devices;
+
+	&pids();
+	$response{bridge} = $pids{'bridge'} && $pids{'server'} ? 1 : 0;
+	$response{server} = ref($found) eq "HASH" ? 1 : 0;
+	$response{stopped} = -e "$lbpconfigdir/bridge_stopped.cfg" ? 1 : 0;
+	$response{configured} = ref($cfg) eq "HASH" && $cfg->{'apiKey'} && $cfg->{'apiSecret'} ? 1 : 0;
+	$response{topic} = ref($mqtt) eq "HASH" && $mqtt->{'topic'} ? $mqtt->{'topic'} : "tinytuya";
+	require LoxBerry::IO;
+	my $mqttcred = LoxBerry::IO::mqtt_connectiondetails();
+	$response{udpport} = $mqttcred->{'udpinport'} if ( $mqttcred );
+	$response{ip} = LoxBerry::System::get_localip();
+
+	# Devices of the Tuya account
+	foreach my $device ( ref($registered) eq "ARRAY" ? @$registered : () ) {
+		next if ( ref($device) ne "HASH" || !$device->{'id'} );
+		$devices{$device->{'id'}} = {
+			id => $device->{'id'},
+			name => $device->{'name'} // "",
+			product => $device->{'product_name'} // "",
+			category => $device->{'category'} // "",
+			mapping => ref($device->{'mapping'}) eq "HASH" ? $device->{'mapping'} : {},
+			key => $device->{'key'} ? 1 : 0,
+			online => 0,
+		};
+	}
+	# Devices in the network
+	foreach my $id ( ref($found) eq "HASH" ? keys %$found : () ) {
+		my $device = $found->{$id};
+		next if ( ref($device) ne "HASH" );
+		$devices{$id} = { id => $id, product => "", category => "", mapping => {} } if ( !$devices{$id} );
+		$devices{$id}{name} ||= $device->{'name'} // "";
+		$devices{$id}{ip} = $device->{'ip'} // "";
+		$devices{$id}{version} = $device->{'version'} // "";
+		$devices{$id}{key} = $device->{'key'} ? 1 : 0;
+		$devices{$id}{online} = 1;
+	}
+	@{$response{devices}} = map { $devices{$_} } sort keys %devices;
+	return (\%response);
+}
+
+# Current values of one device or of all devices with a key
+sub getstatus
+{
+	my ($id) = @_;
+	my %response = ( status => {} );
+	my @ids = ( $id // "" );
+	if ( !$id ) {
+		my $found = &ask_server(5, "/devices")->{"/devices"};
+		@ids = ref($found) eq "HASH" ? grep { ref($found->{$_}) eq "HASH" && $found->{$_}{'key'} } sort keys %$found : ();
+	}
+	@ids = grep { /^[\w-]+$/ } @ids;
+	my $answers = &ask_server(20, map { "/status/$_" } @ids);
+	foreach my $id ( @ids ) {
+		my $answer = $answers->{"/status/$id"};
+		if ( ref($answer) eq "HASH" && ref($answer->{'dps'}) eq "HASH" ) {
+			$response{status}{$id} = { dps => $answer->{'dps'} };
+		} else {
+			$response{status}{$id} = { error => ref($answer) eq "HASH" && $answer->{'Err'} ? "$answer->{'Err'}" : "1" };
+		}
+	}
+	return (\%response);
+}
+
+# The value is written like in the URL of the TinyTuya server: true, 25 or "text"
+sub setdevice
+{
+	require URI::Escape;
+	my ($id, $dp, $value) = @_;
+	if ( ($id // "") !~ /^[\w-]+$/ || ($dp // "") !~ /^\w+$/ || ($value // "") eq "" ) {
+		LOGERR "P$$ setdevice: Invalid parameters.";
+		return (1);
+	}
+	my $path = "/set/$id/$dp/" . URI::Escape::uri_escape($value);
+	my $answer = &ask_server(15, $path)->{$path};
+	if ( ref($answer) ne "HASH" || $answer->{'Error'} ) {
+		LOGERR "P$$ setdevice: " . ( ref($answer) eq "HASH" ? $answer->{'Error'} : "No answer from the TinyTuya server" );
+		return (1);
+	}
+	return (0);
 }
 
 sub savemqtt

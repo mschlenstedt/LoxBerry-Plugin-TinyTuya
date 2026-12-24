@@ -1,0 +1,138 @@
+/* TinyTuya plugin. Colors follow the LoxBerry theme (design-tokens.css), the
+   second value is for LoxBerry versions without themes. */
+.tt {
+	--ink: var(--lb-text, #1f2933); --ground: #fff;
+	--soft: color-mix(in srgb, var(--ink) 74%, transparent);
+	--rule: color-mix(in srgb, var(--ink) 16%, transparent);
+	--edge: color-mix(in srgb, var(--ink) 50%, transparent);
+	--tile: color-mix(in srgb, var(--ink) 6%, transparent);
+	--main: #bf3600; --on-main: #fff; --error: #b3261e; --ok: #2f6f1c;
+	--lit: #ff4800; --body: #5a6672; --unlit: #b9c1c9; --track: #5a6672;
+	max-width: 960px; margin: 0 auto; padding: 8px 0 48px;
+	color: var(--ink); font-family: var(--lb-font, system-ui, sans-serif); font-size: 16px; line-height: 1.5; text-align: left;
+	container-type: inline-size;
+}
+.theme-glass .tt, .theme-dark .tt {
+	--ground: #1f2a33; --main: #ffb394; --on-main: #3a1000; --error: #ffb3aa; --ok: #a5e08a; --body: #93a1ad; --unlit: #55636f; --track: #55636f;
+	--soft: color-mix(in srgb, var(--ink) 82%, transparent);
+	--tile: color-mix(in srgb, var(--ink) 9%, transparent);
+}
+.tt *, .tt *::before, .tt *::after { box-sizing: border-box; text-shadow: none !important; }
+.tt [hidden] { display: none !important; }
+.tt :is(h2, h3) { margin: 40px 0 8px; color: inherit; font-family: inherit; font-size: 1.3rem; font-weight: 700; line-height: 1.3; }
+.tt h3 { margin-top: 28px; font-size: 1.1rem; }
+.tt p { margin: 0 0 12px; }
+.tt a:not(.tt-btn) { color: inherit !important; font-weight: 600; text-underline-offset: 3px; }
+.tt :focus-visible { outline: 3px solid var(--lit); outline-offset: 2px; }
+.tt .tt-text { max-width: 70ch; }
+.tt .tt-soft { max-width: 70ch; color: var(--soft); }
+.tt .tt-label { display: block; margin: 0 0 6px; padding: 0; color: inherit; font-size: 1rem; font-weight: 600; }
+.tt .tt-state { margin: 0 0 12px; font-size: 1.15rem; font-weight: 600; }
+.tt .tt-msg { margin: 10px 0 0; color: var(--soft); }
+.tt .tt-actions .tt-msg { margin: 0; }
+.tt .tt-msg:empty { display: none; }
+.tt :is(.tt-state, .tt-msg)[data-kind=ok] { color: var(--ok); font-weight: 600; }
+.tt :is(.tt-state, .tt-msg)[data-kind=error] { color: var(--error); font-weight: 600; }
+.tt-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.tt .tt-steps { max-width: 70ch; margin: 0 0 20px; padding-left: 1.4em; }
+.tt .tt-steps li { margin: 0 0 8px; padding-left: 4px; }
+
+/* ---- Devices: the drawing lights up when the device is on ---- */
+.tt-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; margin-top: 26px; }
+.tt-tiles:empty { display: none; }
+.tt .tt-tile { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 168px; padding: 16px 16px 14px; border-radius: 20px; background: var(--tile); }
+.tt .tt-tile:hover { background: color-mix(in srgb, var(--ink) 11%, transparent); }
+.tt .tt-tile.tt-away { background: none; box-shadow: inset 0 0 0 1px var(--rule); }
+.tt-tile > svg { width: 60px; height: 60px; margin-left: -5px; }
+.tt-away > svg { opacity: .55; }
+.tt .tt-name { display: block; width: 100%; min-height: 0; margin: auto 0 0; padding: 12px 0 2px; border: 0; background: none; color: inherit; font: 600 1.05rem/1.3 var(--lb-font, system-ui, sans-serif); text-align: left; hyphens: auto; overflow-wrap: anywhere; box-shadow: none; cursor: pointer; }
+.tt .tt-name::after { position: absolute; inset: 0; border-radius: 20px; content: ''; }
+.tt .tt-name:focus-visible { outline: 0; }
+.tt .tt-name:focus-visible::after { outline: 3px solid var(--lit); outline-offset: 2px; }
+.tt .tt-tile p { margin: 0; color: var(--soft); font-variant-numeric: tabular-nums; }
+.tt .tt-power { position: absolute; z-index: 1; top: 14px; right: 14px; display: grid; place-items: center; width: 46px; height: 46px; margin: 0; padding: 0; border: 1px solid var(--edge); border-radius: 50%; background: var(--ground); color: var(--ink); box-shadow: none; cursor: pointer; }
+.tt .tt-power svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+.tt .tt-power[aria-checked=true] { border-color: var(--lit); background: var(--lit); color: #fff; }
+.tt .tt-power:disabled { opacity: .55; cursor: default; }
+.tt .tt-power[aria-busy=true] svg { animation: tt-wait .7s ease-in-out infinite alternate; }
+@keyframes tt-wait { to { opacity: .25; } }
+.tt-pic .b { fill: var(--body); }
+.tt-pic .l { fill: var(--unlit); transition: fill .25s, transform .25s; }
+.tt-pic .g { fill: var(--ground); }
+.tt-pic.tt-lit .l { fill: var(--lit); }
+.tt-pic.tt-lit .move { transform: translateX(9px); }
+
+/* ---- Device in detail ---- */
+.tt .tt-dialog { width: min(620px, calc(100vw - 24px)); max-height: calc(100vh - 32px); margin: auto; padding: 24px 28px 28px; border: 0; border-radius: 22px; background: var(--ground); color: var(--ink); overflow: auto; }
+.tt .tt-dialog.tt-small { width: min(440px, calc(100vw - 24px)); }
+.tt .tt-dialog::backdrop { background: rgba(10, 18, 25, .55); }
+.tt .tt-dialog :is(form, section) > h2:first-child, .tt-head h2 { margin-top: 0; }
+.tt-head { display: grid; grid-template-columns: 60px minmax(0, 1fr) 44px; gap: 16px; align-items: start; }
+.tt-head svg { display: block; width: 60px; height: 60px; }
+.tt .tt-head h2 { margin-bottom: 2px; overflow-wrap: anywhere; }
+.tt .tt-head p { margin: 0; overflow-wrap: anywhere; }
+.tt .tt-close { position: relative; width: 44px; height: 44px; margin: -6px -10px 0 0; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink); box-shadow: none; cursor: pointer; }
+.tt .tt-close:hover { background: var(--tile); }
+.tt .tt-close::before, .tt .tt-close::after { position: absolute; top: 21px; left: 12px; width: 20px; height: 2px; background: currentColor; content: ''; transform: rotate(45deg); }
+.tt .tt-close::after { transform: rotate(-45deg); }
+.tt-values { margin-top: 18px; }
+.tt-value { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 16px; align-items: center; min-height: 50px; padding: 7px 0; border-top: 1px solid var(--rule); }
+.tt-value:last-child { border-bottom: 1px solid var(--rule); }
+.tt .tt-value output { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; overflow-wrap: anywhere; }
+.tt .tt-value input[type=range] { grid-column: 1 / -1; width: 100%; height: 30px; margin: 0; accent-color: var(--main); }
+.tt .tt-value select { width: auto; max-width: 260px; }
+.tt .tt-toggle { position: relative; width: 56px; height: 32px; margin: 0; padding: 0; border: 0; border-radius: 16px; background: var(--track); box-shadow: none; cursor: pointer; }
+.tt .tt-toggle::before { position: absolute; top: 4px; left: 4px; width: 24px; height: 24px; border-radius: 50%; background: #fff; content: ''; transition: transform .18s; }
+.tt .tt-toggle[aria-checked=true] { background: var(--lit); }
+.tt .tt-toggle[aria-checked=true]::before { transform: translateX(24px); }
+.tt .tt-toggle:disabled { opacity: .55; }
+.tt dl { margin: 16px 0 12px; }
+.tt dl > div { margin: 0; padding: 10px 0; border-top: 1px solid var(--rule); }
+.tt dt { font-weight: 600; }
+.tt dd { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0; }
+.tt dd .tt-btn { flex: none; min-width: 104px; }
+.tt code { font-family: ui-monospace, Consolas, monospace; font-size: .92em; color: inherit; background: none; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* ---- Fields, buttons, tables ---- */
+.tt :is(input[type=text], input[type=password], select) { width: 100%; height: 44px; margin: 0; padding: 0 12px; border: 1px solid var(--edge); border-radius: 10px; background: var(--lb-input-bg, var(--ground)); color: var(--ink); font-size: 1rem; box-shadow: none; }
+.tt select { appearance: auto; }
+.tt option { background: var(--ground); color: var(--ink); }
+.tt input.tt-short { width: 110px; }
+.tt input[aria-invalid=true] { border: 2px solid var(--error); }
+.tt .tt-btn { display: inline-block; min-height: 44px; margin: 0; padding: 9px 20px; border: 1px solid var(--edge); border-radius: 22px; background: transparent; color: var(--ink); font: 600 1rem/1.5 var(--lb-font, system-ui, sans-serif); text-decoration: none; box-shadow: none; cursor: pointer; }
+.tt .tt-btn:hover { border-color: var(--ink); background: var(--tile); }
+.tt .tt-btn.tt-main { border-color: var(--main); background: var(--main); color: var(--on-main) !important; }
+.tt .tt-btn.tt-main:hover { background: color-mix(in srgb, var(--main) 88%, var(--ink)); }
+.tt .tt-btn:disabled { opacity: .55; cursor: default; }
+.tt .tt-form + .tt-form { margin-top: 48px; padding-top: 32px; border-top: 1px solid var(--rule); }
+.tt .tt-form h2 { margin-top: 0; }
+.tt .tt-row { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 4px 24px; margin: 18px 0; }
+.tt .tt-row > label { margin: 0; padding-top: 10px; color: inherit; font-size: 1rem; font-weight: 600; }
+.tt .tt-row p { margin: 6px 0 0; }
+.tt-with { display: flex; gap: 10px; }
+.tt-with .tt-btn { flex: none; min-width: 116px; }
+.tt table { width: 100%; margin: 6px 0 14px; border-collapse: collapse; background: none; }
+.tt :is(th, td) { padding: 9px 16px 9px 0; border: 0; border-bottom: 1px solid var(--rule); background: none; color: inherit; font-size: 1rem; font-weight: 400; text-align: left; white-space: normal; word-break: normal; overflow-wrap: anywhere; }
+.tt thead th { color: var(--soft); }
+.tt .tt-versions { max-width: 420px; }
+.tt .tt-versions td { font-weight: 600; }
+.tt-log { max-width: 960px; margin: 0 auto; }
+
+@container (max-width: 620px) {
+	.tt-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+	.tt .tt-tile { min-height: 158px; padding: 14px 12px 12px; }
+	.tt-tile > svg { width: 52px; height: 52px; }
+	.tt .tt-power { top: 10px; right: 10px; }
+	.tt .tt-name { font-size: .95rem; }
+	#unknown :is(th, td) { padding-right: 10px; font-size: .9rem; }
+	#unknown :is(th, td):last-child { padding-right: 0; }
+	.tt .tt-row { grid-template-columns: minmax(0, 1fr); }
+	.tt .tt-row > label { padding: 0; }
+}
+@container (max-width: 320px) { #unknown :is(th, td):last-child { display: none; } }
+@media (max-width: 560px) {
+	.tt .tt-dialog { padding: 20px 18px 24px; }
+	.tt dd { flex-direction: column; align-items: flex-start; gap: 8px; }
+}
+@media (prefers-reduced-motion: reduce) { .tt *, .tt *::before { animation: none !important; transition: none !important; } }
+@media (forced-colors: active) { .tt-pic, .tt .tt-toggle, .tt .tt-toggle::before { forced-color-adjust: none; } }
