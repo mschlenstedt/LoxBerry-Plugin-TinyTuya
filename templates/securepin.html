@@ -1,0 +1,13 @@
+	<dialog class="tt-dialog tt-small" id="pindialog" aria-labelledby="pintitle">
+		<form method="dialog" id="pinform" data-ajax="false">
+			<h2 id="pintitle"><TMPL_VAR SECUREPIN.TITLE></h2>
+			<p><label for="securepin"><TMPL_VAR SECUREPIN.ENTER_SECUREPIN></label></p>
+			<input type="password" id="securepin" autocomplete="off" data-role="none">
+			<p class="tt-msg" id="pinmessage" role="alert"></p>
+			<div class="tt-actions">
+				<button type="submit" class="tt-btn tt-main" id="pinok" data-role="none"><TMPL_VAR COMMON.BUTTON_OK></button>
+				<button type="button" class="tt-btn" data-close data-role="none"><TMPL_VAR COMMON.BUTTON_CANCEL></button>
+			</div>
+			<p class="tt-soft"><TMPL_VAR SECUREPIN.PREVENT_SPY></p>
+		</form>
+	</dialog>

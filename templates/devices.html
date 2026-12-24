@@ -1,0 +1,54 @@
+<div class="tt" id="devicepage">
+
+	<p class="tt-state" id="state" role="status"><TMPL_VAR JS.LOADING></p>
+	<div class="tt-actions" id="bridge" hidden>
+		<button type="button" class="tt-btn" id="restart" data-role="none"><TMPL_VAR COMMON.BUTTON_RESTART></button>
+		<button type="button" class="tt-btn" id="stop" data-role="none"><TMPL_VAR COMMON.BUTTON_STOP></button>
+		<span class="tt-msg" id="message" role="status"></span>
+	</div>
+
+	<section id="setup" hidden>
+		<h2><TMPL_VAR DEVICES.SETUP_TITLE></h2>
+		<p class="tt-text"><TMPL_VAR DEVICES.SETUP_INTRO></p>
+		<ol class="tt-steps">
+			<li><TMPL_VAR DEVICES.SETUP_APP></li>
+			<li><TMPL_VAR DEVICES.SETUP_PROJECT></li>
+			<li><TMPL_VAR DEVICES.SETUP_LINK></li>
+			<li><TMPL_VAR DEVICES.SETUP_ENTER></li>
+		</ol>
+		<p><a class="tt-btn tt-main" href="index.cgi?form=tinytuya" data-ajax="false" data-role="none"><TMPL_VAR DEVICES.BUTTON_SETUP></a></p>
+	</section>
+
+	<div class="tt-tiles" id="tiles"></div>
+
+	<section id="unknown" hidden>
+		<h2><TMPL_VAR DEVICES.UNKNOWN_TITLE></h2>
+		<p class="tt-soft"><TMPL_VAR DEVICES.UNKNOWN_TEXT></p>
+		<table>
+			<thead><tr><th scope="col"><TMPL_VAR DEVICES.IP></th><th scope="col"><TMPL_VAR DEVICES.ID></th><th scope="col"><TMPL_VAR DEVICES.PROTOCOL></th></tr></thead>
+			<tbody id="unknownlist"></tbody>
+		</table>
+	</section>
+
+	<dialog class="tt-dialog" id="device" aria-labelledby="devicename">
+		<div class="tt-head">
+			<span id="devicepicture"></span>
+			<div>
+				<h2 id="devicename"></h2>
+				<p class="tt-soft" id="deviceinfo"></p>
+			</div>
+			<button type="button" class="tt-close" data-close data-role="none" aria-label="<TMPL_VAR DEVICES.CLOSE>"></button>
+		</div>
+		<p class="tt-msg" id="devicemessage" role="status"></p>
+		<div class="tt-values" id="values"></div>
+		<section id="loxone">
+			<h3><TMPL_VAR DEVICES.LOXONE_TITLE></h3>
+			<label class="tt-label" for="point"><TMPL_VAR DEVICES.LOXONE_VALUE></label>
+			<select id="point" data-role="none"></select>
+			<dl id="commands"></dl>
+			<p class="tt-soft" id="commandhint"></p>
+		</section>
+	</dialog>
+
+	<TMPL_INCLUDE NAME="securepin.html">
+</div>
