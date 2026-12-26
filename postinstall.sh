@@ -44,7 +44,11 @@ PBIN=$LBPBIN/$PDIR
 
 echo "<INFO> Installing TinyTuya"
 cd $PDATA
-git clone https://github.com/jasonacox/tinytuya.git $PDATA
+if ! git clone https://github.com/jasonacox/tinytuya.git $PDATA; then
+	echo "<ERROR> Could not download the TinyTuya server files from GitHub."
+	echo "<ERROR> The bridge will not work without. Please check the internet connection and install the plugin again."
+	exit 1
+fi
 
 echo "<INFO> Creating Symlinks"
 rm $PDATA/server/mqtt/mqtt.json

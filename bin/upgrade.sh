@@ -9,12 +9,15 @@ if [[ $1 == "current" ]]; then
 	echo -n $oldversion
 	exit 0
 fi
-if [[ $1 == "available" ]]; then
-	newversion=$(curl -s --max-time 15 $packageurl | jq -r '.info.version')
-	if [[ $newversion == "null" ]]; then
-		newversion=""
+availableversion() {
+	local version=$(curl -s --max-time 15 $packageurl | jq -r '.info.version')
+	if [[ $version == "null" ]]; then
+		version=""
 	fi
-	echo -n $newversion
+	echo -n $version
+}
+if [[ $1 == "available" ]]; then
+	availableversion
 	exit 0
 fi
 
@@ -30,43 +33,66 @@ NAME=upgrade
 LOGDIR=${LBPLOG}/${PACKAGE}
 LOGSTART "TinyTuya upgrade started."
 
+# Every failure has to end with an exit code other than 0: The WebUI shows
+# "Update successful" otherwise.
+abort() {
+	LOGERR "$1"
+	rm -rf "$NEWDIR"
+	LOGEND "TinyTuya upgrade failed."
+	chown loxberry:loxberry $FILENAME
+	exit 1
+}
+
+available=$(availableversion)
+if [[ -z $available ]]; then
+	abort "Could not get the available version from PyPI - nothing was changed."
+fi
+
+# Download the TinyTuya server files (server.py, mqtt_gateway.py, web UI)
+# first. They come from the git clone in $LBPDATA and would otherwise stay on
+# the state of the last plugin update, drifting apart from the pip module.
+# The order matters: If the module was already new and only this download
+# failed, the WebUI would report "up to date" and offer no second try.
+LOGINF "Downloading TinyTuya server files from git..."
+DATADIR="$LBPDATA/$pluginname"
+CONFDIR="$LBPCONFIG/$pluginname"
+# Clone next to the existing server files, as loxberry for consistent
+# ownership. The existing files stay untouched until everything else
+# succeeded, exchanging them is only a rename then.
+NEWDIR="$DATADIR.new"
+rm -rf "$NEWDIR"
+if ! su loxberry -c "git clone -q https://github.com/jasonacox/tinytuya.git '$NEWDIR'" >> $FILENAME 2>&1; then
+	abort "Could not clone TinyTuya repository - nothing was changed."
+fi
+
 # Install
 LOGINF "Installing TinyTuya via pip3..."
 
 yes | python3 -m pip install --upgrade pip >> $FILENAME 2>&1
 yes | python3 -m pip install --upgrade tinytuya >> $FILENAME 2>&1
-
-# Update the TinyTuya server files (server.py, mqtt_gateway.py, web UI) too.
-# They come from the git clone in $LBPDATA and would otherwise stay on the
-# state of the last plugin update, drifting apart from the pip module.
-LOGINF "Updating TinyTuya server files from git..."
-DATADIR="$LBPDATA/$pluginname"
-CONFDIR="$LBPCONFIG/$pluginname"
-TMPCLONE=$(mktemp -d /tmp/tinytuya_clone.XXXXXX)
-chown loxberry:loxberry "$TMPCLONE"
-# Clone to a temp dir first: if the clone fails (no network), the existing
-# server files stay untouched. Clone as loxberry for consistent ownership.
-if su loxberry -c "git clone -q https://github.com/jasonacox/tinytuya.git '$TMPCLONE/tinytuya'" >> $FILENAME 2>&1; then
-	rm -rf "$DATADIR"
-	mv "$TMPCLONE/tinytuya" "$DATADIR"
-	# Recreate the config symlinks (same as postinstall.sh). mqtt.json is
-	# tracked in the upstream repo, so the fresh clone contains a real file
-	# that must be replaced by the symlink again.
-	su loxberry -c "
-		rm -f '$DATADIR/server/mqtt/mqtt.json'
-		ln -sf '$CONFDIR/mqtt.json' '$DATADIR/server/mqtt/mqtt.json'
-		ln -sf '$CONFDIR/devices.json' '$DATADIR/server/devices.json'
-		ln -sf '$CONFDIR/tinytuya.json' '$DATADIR/server/tinytuya.json'
-		ln -sf '$CONFDIR/snapshot.json' '$DATADIR/server/snapshot.json'
-	"
-	LOGOK "TinyTuya server files updated."
-else
-	LOGERR "Could not clone TinyTuya repository - keeping existing server files."
+# The exit code of pip is no help here: Without a connection to PyPI it keeps
+# the installed version, reports "Requirement already satisfied" and exits 0.
+newversion=$(pip3 show tinytuya 2>/dev/null | grep Version: | cut -d: -f 2 | sed 's/[[:blank:]]//g')
+if [[ $newversion != $available ]]; then
+	abort "Could not install TinyTuya $available (installed: $newversion) - keeping existing server files."
 fi
-rm -rf "$TMPCLONE"
+
+LOGINF "Updating TinyTuya server files..."
+rm -rf "$DATADIR"
+mv "$NEWDIR" "$DATADIR"
+# Recreate the config symlinks (same as postinstall.sh). mqtt.json is
+# tracked in the upstream repo, so the fresh clone contains a real file
+# that must be replaced by the symlink again.
+su loxberry -c "
+	rm -f '$DATADIR/server/mqtt/mqtt.json'
+	ln -sf '$CONFDIR/mqtt.json' '$DATADIR/server/mqtt/mqtt.json'
+	ln -sf '$CONFDIR/devices.json' '$DATADIR/server/devices.json'
+	ln -sf '$CONFDIR/tinytuya.json' '$DATADIR/server/tinytuya.json'
+	ln -sf '$CONFDIR/snapshot.json' '$DATADIR/server/snapshot.json'
+"
+LOGOK "TinyTuya server files updated."
 
 # End
-newversion=$(pip3 show tinytuya 2>/dev/null | grep Version: | cut -d: -f 2 | sed 's/[[:blank:]]//g')
 if [[ -n $newversion && $newversion != $oldversion ]]; then
 	LOGOK "Upgraded TinyTuya from $oldversion to $newversion"
 else
