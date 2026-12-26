@@ -1,0 +1,28 @@
+#!/bin/bash
+
+# Will be executed as user "root" before LoxBerry deletes the files of the plugin.
+# It is not executed when the plugin is updated.
+#
+# command <TEMPFOLDER> <NAME> <FOLDER> <VERSION> <BASEFOLDER>
+ARGV3=$3 # Third argument is Plugin installation folder
+ARGV5=$5 # Fifth argument is Base folder of LoxBerry
+
+# The webserver and the bridge would go on running without their files until
+# the next reboot: still connected to MQTT, still switching devices.
+BRIDGE="$ARGV5/data/plugins/$ARGV3/server/mqtt/mqtt_gateway.py"
+WEBSERVER="$ARGV5/data/plugins/$ARGV3/server/server.py"
+
+echo "<INFO> Stopping bridge and webserver"
+pkill -f "$BRIDGE"
+pkill -f "$WEBSERVER"
+for i in 1 2 3 4 5; do
+	pgrep -f "$BRIDGE|$WEBSERVER" >/dev/null || break
+	sleep 1
+done
+pkill -9 -f "$BRIDGE"
+pkill -9 -f "$WEBSERVER"
+
+rm -f /dev/shm/tinytuya-watchdog-fails.dat
+
+# Exit with Status 0
+exit 0
